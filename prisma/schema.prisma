@@ -1,0 +1,320 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Role {
+  id          String    @id @default(uuid())
+  name        String    @unique  // SUPER_ADMIN, ADMIN, MANAGER, STAFF, CUSTOMER
+  description String?
+  permissions Json     // List of permission strings
+  users       User[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("roles")
+}
+
+model User {
+  id            String    @id @default(uuid())
+  email         String    @unique
+  phone         String?   @unique
+  password      String
+  name          String
+  isActive      Boolean   @default(true)
+  isVerified    Boolean   @default(false)
+  emailToken    String?
+  resetToken    String?
+  resetTokenExp DateTime?
+  lastLoginAt   DateTime?
+  roleId        String
+  role          Role      @relation(fields: [roleId], references: [id], onDelete: Restrict)
+  customer      Customer?
+  staff         Staff?
+  orders        Order[]
+  cart          Cart?
+  cartItems     CartItem[]
+  enquiries     Enquiry[]
+  auditLogs     AuditLog[]
+  payments      Payment[]
+  dispatches    Dispatch[]
+  notifications Notification[]
+  files         File[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@map("users")
+}
+
+model Customer {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  address   String?
+  state     String?
+  city      String?
+  pincode   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("customers")
+}
+
+model Staff {
+  id        String   @id @default(uuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@map("staff")
+}
+
+model Category {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  slug        String    @unique
+  description String?
+  image       String?
+  isActive    Boolean   @default(true)
+  products    Product[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  @@map("categories")
+}
+
+model Product {
+  id             String            @id @default(uuid())
+  name           String
+  slug           String            @unique
+  sku            String            @unique
+  description    String?
+  categoryId     String
+  category       Category          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  material       String?
+  price          Float
+  moq            Int
+  images         Json              // Array of image URLs
+  weight         Float?
+  sizes          Json?
+  certifications Json?
+  leadTime       Int?              // in days
+  stockQuantity  Int               @default(0)
+  isActive       Boolean           @default(true)
+  isDeleted      Boolean           @default(false)
+  cartItems      CartItem[]
+  orderItems     OrderItem[]
+  inventories    Inventory[]
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@map("products")
+}
+
+model Inventory {
+  id              String    @id @default(uuid())
+  productId       String
+  product         Product   @relation(fields: [productId], references: [id], onDelete: Cascade)
+  warehouse       String
+  rack            String
+  largeBoxes      Int       @default(0)
+  smallBoxes      Int       @default(0)
+  looseUnits      Int       @default(0)
+  totalQuantity   Int       @default(0)
+  logs            Json?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([productId, warehouse, rack])
+  @@map("inventories")
+}
+
+model Cart {
+  id        String    @id @default(uuid())
+  userId    String    @unique
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  items     CartItem[]
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("carts")
+}
+
+model CartItem {
+  id        String   @id @default(uuid())
+  cartId    String
+  cart      Cart     @relation(fields: [cartId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  quantity  Int
+  price     Float    // Snapshot at time of adding
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([cartId, productId])
+  @@map("cart_items")
+}
+
+model Order {
+  id              String      @id @default(uuid())
+  orderNumber     String      @unique
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  items           OrderItem[]
+  totalAmount     Float
+  shippingAddress Json
+  paymentStatus   PaymentStatus @default(PENDING)
+  orderStatus     OrderStatus   @default(PENDING)
+  paymentId       String?
+  payment         Payment?    @relation(fields: [paymentId], references: [id])
+  dispatch        Dispatch?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("orders")
+}
+
+model OrderItem {
+  id        String  @id @default(uuid())
+  orderId   String
+  order     Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  productId String
+  product   Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity  Int
+  price     Float   // Snapshot at time of order
+  createdAt DateTime @default(now())
+
+  @@map("order_items")
+}
+
+model Payment {
+  id              String      @id @default(uuid())
+  userId          String
+  user            User        @relation(fields: [userId], references: [id], onDelete: Restrict)
+  transactionId   String?
+  paymentMethod   String      // COD, BANK_TRANSFER
+  amount          Float
+  status          PaymentStatus @default(PENDING)
+  invoiceUrl      String?
+  orders          Order[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@map("payments")
+}
+
+model Dispatch {
+  id                  String        @id @default(uuid())
+  dispatchNumber      String        @unique
+  orderId             String        @unique
+  order               Order         @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  userId              String
+  user                User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  trackingNumber      String?
+  courierPartner      String?
+  dispatchDate        DateTime?
+  estimatedDelivery   DateTime?
+  status              DispatchStatus @default(PENDING)
+  createdAt           DateTime      @default(now())
+  updatedAt           DateTime      @updatedAt
+
+  @@map("dispatches")
+}
+
+model Enquiry {
+  id              String          @id @default(uuid())
+  userId          String
+  user            User            @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name            String
+  company         String?
+  email           String
+  phone           String
+  message         String
+  productsInterested Json
+  status          EnquiryStatus   @default(NEW)
+  adminNotes      String?
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@map("enquiries")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String           // NEW_ORDER, NEW_CUSTOMER, LOW_STOCK, DISPATCH_DELAYED, NEW_ENQUIRY
+  title     String
+  message   String
+  isRead    Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@map("notifications")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String?
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
+  action    String   // CREATE, UPDATE, DELETE, LOGIN, etc.
+  module    String   // PRODUCTS, ORDERS, USERS, etc.
+  entityId  String?
+  details   Json?
+  ipAddress String?
+  createdAt DateTime @default(now())
+
+  @@map("audit_logs")
+}
+
+model File {
+  id            String   @id @default(uuid())
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  filename      String
+  originalName  String
+  mimeType      String
+  size          Int
+  url           String
+  folder        String   // products, invoices, receipts, documents
+  createdAt     DateTime @default(now())
+
+  @@map("files")
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PROCESSING
+  PACKED
+  DISPATCHED
+  DELIVERED
+  CANCELLED
+}
+
+enum DispatchStatus {
+  PENDING
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+enum EnquiryStatus {
+  NEW
+  CONTACTED
+  CONVERTED
+  CLOSED
+}
